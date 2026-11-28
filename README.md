@@ -8,6 +8,9 @@ LectureLoop turns lecture slides and recordings into notes, active-recall flashc
 - `server/`: Node.js, Express, Mongoose, MongoDB, bcryptjs, JWT, Multer
 - `processing-service/`: FastAPI, PyMuPDF, Tesseract OCR, Whisper-compatible transcription
 - `n8n/`: Docker Compose and two importable workflows
+
+![N8N agent Nodes]("C:\Users\Acer\OneDrive\Pictures\Screenshots\Screenshot 2026-11-28 204908.png")
+
 - `postman/`: API collection
 
 The code is under `lectureloop/` so the repository's hidden IDE metadata remains untouched.
