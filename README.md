@@ -9,7 +9,7 @@ LectureLoop turns lecture slides and recordings into notes, active-recall flashc
 - `processing-service/`: FastAPI, PyMuPDF, Tesseract OCR, Whisper-compatible transcription
 - `n8n/`: Docker Compose and two importable workflows
 
-![N8N agent Nodes](E:\jovac\lectureloop\client\src\assets\Screenshot 2026-11-28 204908.png)
+![N8N agent Nodes](client\src\assets\Screenshot 2026-11-28 204908.png)
 
 - `postman/`: API collection
 
