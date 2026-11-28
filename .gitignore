@@ -1,0 +1,14 @@
+node_modules/
+**/node_modules/
+.env
+.env.*
+!.env.example
+uploads/
+**/uploads/
+coverage/
+dist/
+**/dist/
+__pycache__/
+*.py[cod]
+.DS_Store
+.vscode/

@@ -1,0 +1,91 @@
+{
+  "name": "LectureLoop — Spaced Repetition and Telegram",
+  "nodes": [
+    {
+      "parameters": { "rule": { "interval": [{ "field": "cronExpression", "expression": "0 15 * * *" }] } },
+      "id": "revision-daily-trigger",
+      "name": "Daily Revision Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 260]
+    },
+    {
+      "parameters": {
+        "requestMethod": "GET",
+        "url": "http://host.docker.internal:3000/api/internal/revision/due",
+        "responseFormat": "json",
+        "sendHeaders": true,
+        "headerParametersJson": "={{ JSON.stringify({ 'x-lectureloop-secret': $env.N8N_CALLBACK_SECRET }) }}",
+        "options": { "timeout": 30000 }
+      },
+      "id": "fetch-due-reviews",
+      "name": "Fetch Due Telegram Reviews",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 2,
+      "position": [260, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "const tasks = ($input.first().json.tasks || []).sort((a, b) => (a.masteryScore || 0) - (b.masteryScore || 0) || new Date(a.dueAt) - new Date(b.dueAt));\nreturn tasks.map((task) => ({ json: { ...task, messageText: `LectureLoop revision\\n\\n${task.lectureTitle} · ${task.topic}\\n\\nTry recalling this before you check your notes:\\n${task.question}\\n\\nWhen ready, open LectureLoop and take the lecture quiz to record your review.` } }));"
+      },
+      "id": "prepare-reminder-items",
+      "name": "Prioritize and Prepare Questions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [520, 260]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $json.telegramChatId }}",
+        "text": "={{ $json.messageText }}",
+        "additionalFields": {}
+      },
+      "id": "send-telegram-reminder",
+      "name": "Send Telegram Flashcard Prompt",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [800, 260],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = $input.all();\nconst tasks = $items('Prioritize and Prepare Questions');\nreturn results.map((result, index) => ({ json: { scheduleId: tasks[index]?.json.scheduleId, status: result.json.error ? 'failed' : 'sent' } })).filter((item) => item.json.scheduleId);"
+      },
+      "id": "capture-delivery-result",
+      "name": "Record Delivery Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1060, 260]
+    },
+    {
+      "parameters": {
+        "requestMethod": "POST",
+        "url": "http://host.docker.internal:3000/api/internal/revision/delivery",
+        "responseFormat": "json",
+        "jsonParameters": true,
+        "bodyParametersJson": "={{ JSON.stringify({ scheduleId: $json.scheduleId, status: $json.status }) }}",
+        "sendHeaders": true,
+        "headerParametersJson": "={{ JSON.stringify({ 'x-lectureloop-secret': $env.N8N_CALLBACK_SECRET }) }}",
+        "options": { "timeout": 30000 }
+      },
+      "id": "save-delivery-status",
+      "name": "Save Reminder Delivery Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 2,
+      "position": [1320, 260]
+    }
+  ],
+  "connections": {
+    "Daily Revision Schedule": { "main": [[{ "node": "Fetch Due Telegram Reviews", "type": "main", "index": 0 }]] },
+    "Fetch Due Telegram Reviews": { "main": [[{ "node": "Prioritize and Prepare Questions", "type": "main", "index": 0 }]] },
+    "Prioritize and Prepare Questions": { "main": [[{ "node": "Send Telegram Flashcard Prompt", "type": "main", "index": 0 }]] },
+    "Send Telegram Flashcard Prompt": { "main": [[{ "node": "Record Delivery Result", "type": "main", "index": 0 }]] },
+    "Record Delivery Result": { "main": [[{ "node": "Save Reminder Delivery Status", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "executionTimeout": 3600 },
+  "versionId": "lectureloop-revision-v1",
+  "meta": { "templateCredsSetupCompleted": false }
+}

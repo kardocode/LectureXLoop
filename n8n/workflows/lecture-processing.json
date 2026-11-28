@@ -1,0 +1,323 @@
+{
+  "name": "LectureLoop — Lecture Processing",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lecture-processing",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": { "rawBody": false }
+      },
+      "id": "lecture-webhook",
+      "name": "Lecture Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 260],
+      "webhookId": "lectureloop-processing"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lecture-processing-test",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "lecture-test-webhook",
+      "name": "Lecture Test Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 760],
+      "webhookId": "lectureloop-processing-test"
+    },
+    {
+      "parameters": {},
+      "id": "lecture-manual-trigger",
+      "name": "Manual Sample Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 1040]
+    },
+    {
+      "parameters": {
+        "jsCode": "const req = $input.first().json.body || {};\nif (!req.testMode || typeof req.text !== 'string' || req.text.trim().length < 40) throw new Error('Test requests must set testMode=true and provide at least 40 characters of harmless lecture text.');\nreturn [{ json: { testMode: true, title: String(req.title || 'Sample: Memory and Retrieval'), subject: String(req.subject || 'Learning science'), text: req.text.trim() } }];"
+      },
+      "id": "lecture-test-input",
+      "name": "Validate Test Lecture Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [240, 760]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { testMode: true, title: 'Sample: Memory and Retrieval', subject: 'Learning science', text: 'Retrieval practice is the act of recalling information from memory rather than rereading it. Recalling an idea strengthens later access to it, especially when practice is spaced over time. Spaced practice distributes learning sessions across days instead of placing them all in one sitting. Feedback after retrieval helps learners correct errors and refine what they know. Interleaving mixes related kinds of problems so a learner practices deciding which method applies. These strategies improve durable learning when used with clear goals and accurate feedback.' } }];"
+      },
+      "id": "lecture-sample-input",
+      "name": "Harmless Sample Lecture Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [240, 1040]
+    },
+    {
+      "parameters": {
+        "requestMethod": "GET",
+        "url": "={{ $json.body.fileUrl }}",
+        "responseFormat": "file",
+        "dataPropertyName": "lectureFile",
+        "sendHeaders": true,
+        "headerParametersJson": "={{ JSON.stringify({ 'x-lectureloop-secret': $env.N8N_SHARED_SECRET }) }}",
+        "options": { "timeout": 30000 }
+      },
+      "id": "download-lecture-file",
+      "name": "Download Lecture File",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 2,
+      "position": [240, 260],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "requestMethod": "POST",
+        "url": "={{ $env.N8N_PROCESSING_URL + '/process-lecture?fileType=' + $items('Lecture Request')[0].json.body.fileType }}",
+        "responseFormat": "json",
+        "bodyContentType": "multipart-form-data",
+        "sendBinaryData": true,
+        "binaryPropertyName": "file:lectureFile",
+        "jsonParameters": true,
+        "bodyParametersJson": "={{ JSON.stringify({ lectureId: $items('Lecture Request')[0].json.body.lectureId, fileType: $items('Lecture Request')[0].json.body.fileType }) }}",
+        "sendHeaders": true,
+        "headerParametersJson": "={{ JSON.stringify({ 'x-processing-secret': $env.N8N_PROCESSING_SECRET }) }}",
+        "options": { "timeout": 360000 }
+      },
+      "id": "extract-transcribe",
+      "name": "Extract PDF or Transcribe Audio",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 2,
+      "position": [500, 260],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const result = $input.first().json;\nconst request = $items('Lecture Request')[0].json.body;\nif (result.error || typeof result.text !== 'string' || !result.text.trim()) return [{ json: { failed: true, lectureId: request.lectureId, statusUrl: request.statusUrl, error: result.error?.message || result.message || 'The processing service returned no lecture text.' } }];\nreturn [{ json: { failed: false, lectureId: request.lectureId, statusUrl: request.statusUrl, callbackUrl: request.callbackUrl, title: request.title, subject: request.subject, text: result.text, testMode: false } }];"
+      },
+      "id": "assemble-lecture-text",
+      "name": "Attach Lecture Metadata",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [760, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "const source = $input.first().json;\nif (source.failed) return [{ json: source }];\nconst text = String(source.text || '').trim();\nif (text.length < 40) throw new Error('Lecture text is too short to generate study material.');\nconst title = String(source.title || 'Lecture');\nconst subject = String(source.subject || '');\nconst prompt = `Create accurate study material from the lecture transcript below. Use only supported facts from the lecture.\nTitle: ${title}\nSubject: ${subject}\n\nReturn a concise 2-4 paragraph summary, 5-10 key points, exactly five active-recall flashcards, exactly five multiple-choice questions with exactly four answer options, a zero-based integer correctAnswer index, a short explanation, and a specific topic for every question. Return 3-10 concise topic names. Assign each question one topic from that list. Use clear beginner-friendly academic language. Do not include markdown fences.\n\nLecture text:\n${text.slice(0, 100000)}`;\nreturn [{ json: { ...source, prompt } }];"
+      },
+      "id": "build-llm-prompt",
+      "name": "Build Study-Material Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1040, 260]
+    },
+    {
+      "parameters": {
+        "conditions": { "boolean": [{ "value1": "={{ $json.failed === true }}", "value2": true }] },
+        "options": {}
+      },
+      "id": "lecture-text-failed",
+      "name": "Did Lecture Extraction Fail?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1220, 260]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.prompt }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a careful academic study assistant. Never add unsupported facts. Follow the output schema exactly. Questions must be fair and answerable using only the supplied lecture."
+        }
+      },
+      "id": "lecture-llm-chain",
+      "name": "Generate Notes and Quiz",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [1320, 260],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "modelName": "gpt-4o-mini",
+        "options": { "temperature": 0.2, "maxTokens": 5000 }
+      },
+      "id": "lecture-openai-model",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [1260, 500]
+    },
+    {
+      "parameters": {
+        "jsonSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "summary": { "type": "string", "minLength": 20 },
+            "keyPoints": { "type": "array", "minItems": 5, "maxItems": 10, "items": { "type": "string" } },
+            "flashcards": { "type": "array", "minItems": 5, "maxItems": 5, "items": { "type": "object", "additionalProperties": false, "properties": { "question": { "type": "string" }, "answer": { "type": "string" } }, "required": ["question", "answer"] } },
+            "quizQuestions": { "type": "array", "minItems": 5, "maxItems": 5, "items": { "type": "object", "additionalProperties": false, "properties": { "question": { "type": "string" }, "options": { "type": "array", "minItems": 4, "maxItems": 4, "items": { "type": "string" } }, "correctAnswer": { "type": "integer", "minimum": 0, "maximum": 3 }, "explanation": { "type": "string" }, "topic": { "type": "string" } }, "required": ["question", "options", "correctAnswer", "explanation", "topic"] } },
+            "topics": { "type": "array", "minItems": 3, "maxItems": 10, "items": { "type": "string" } }
+          },
+          "required": ["summary", "keyPoints", "flashcards", "quizQuestions", "topics"]
+        },
+        "autoFix": true,
+        "customizeRetryPrompt": false
+      },
+      "id": "lecture-output-parser",
+      "name": "Validate Structured Material",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [1480, 500]
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst source = $items('Build Study-Material Prompt')[0].json;\nif (response.error) return [{ json: { ...source, failed: true, error: response.error.message || 'The AI workflow failed.' } }];\nlet material = response.output ?? response.text ?? response;\nif (typeof material === 'string') { const cleaned = material.replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/, ''); material = JSON.parse(cleaned); }\nif (!material || typeof material.summary !== 'string' || !Array.isArray(material.keyPoints) || !Array.isArray(material.flashcards) || material.flashcards.length !== 5 || !Array.isArray(material.quizQuestions) || material.quizQuestions.length !== 5 || material.quizQuestions.some((q) => !Array.isArray(q.options) || q.options.length !== 4 || !Number.isInteger(q.correctAnswer)) || !Array.isArray(material.topics)) throw new Error('The generated material did not match the required schema.');\nreturn [{ json: { ...source, ...material, failed: false, topics: material.topics.map((topic) => typeof topic === 'string' ? topic : topic.name).filter(Boolean) } }];"
+      },
+      "id": "normalize-material",
+      "name": "Normalize and Validate Material",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1600, 260]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            { "value1": "={{ $json.failed === true }}", "value2": true }
+          ]
+        },
+        "options": {}
+      },
+      "id": "lecture-processing-failed",
+      "name": "Did Processing Fail?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1800, 260]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            { "value1": "={{ $json.testMode === true }}", "value2": true }
+          ]
+        },
+        "options": {}
+      },
+      "id": "lecture-is-test",
+      "name": "Is Sample Test?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1840, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: { testMode: true, generated: true, title: item.title, subject: item.subject, summary: item.summary, keyPoints: item.keyPoints, flashcards: item.flashcards, quizQuestions: item.quizQuestions, topics: item.topics, databaseWrite: false, notice: 'Sample output only. No lecture record or study material was written to MongoDB.' } }];"
+      },
+      "id": "return-test-result",
+      "name": "Return Sample Result Only",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2080, 120]
+    },
+    {
+      "parameters": {
+        "requestMethod": "POST",
+        "url": "={{ $json.callbackUrl }}",
+        "responseFormat": "json",
+        "jsonParameters": true,
+        "bodyParametersJson": "={{ JSON.stringify({ lectureId: $json.lectureId, summary: $json.summary, keyPoints: $json.keyPoints, flashcards: $json.flashcards, quizQuestions: $json.quizQuestions, topics: $json.topics }) }}",
+        "sendHeaders": true,
+        "headerParametersJson": "={{ JSON.stringify({ 'x-lectureloop-secret': $env.N8N_CALLBACK_SECRET }) }}",
+        "options": { "timeout": 30000 }
+      },
+      "id": "save-generated-material",
+      "name": "Save Material in MongoDB via API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 2,
+      "position": [2080, 380],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            { "value1": "={{ Boolean($json.error) }}", "value2": true }
+          ]
+        },
+        "options": {}
+      },
+      "id": "callback-failed",
+      "name": "Did Material Save Fail?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [2320, 380]
+    },
+    {
+      "parameters": {
+        "requestMethod": "POST",
+        "url": "={{ $json.statusUrl }}",
+        "responseFormat": "json",
+        "jsonParameters": true,
+        "bodyParametersJson": "={{ JSON.stringify({ lectureId: $json.lectureId, processingStatus: 'failed', processingError: $json.error || 'The lecture could not be extracted or transcribed.' }) }}",
+        "sendHeaders": true,
+        "headerParametersJson": "={{ JSON.stringify({ 'x-lectureloop-secret': $env.N8N_CALLBACK_SECRET }) }}",
+        "options": { "timeout": 30000 }
+      },
+      "id": "report-processing-failure",
+      "name": "Report Lecture Processing Failure",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 2,
+      "position": [2080, 40]
+    },
+    {
+      "parameters": {
+        "requestMethod": "POST",
+        "url": "={{ $items('Normalize and Validate Material')[0].json.statusUrl }}",
+        "responseFormat": "json",
+        "jsonParameters": true,
+        "bodyParametersJson": "={{ JSON.stringify({ lectureId: $items('Normalize and Validate Material')[0].json.lectureId, processingStatus: 'failed', processingError: $json.error?.message || $json.error || 'The generated material could not be saved.' }) }}",
+        "sendHeaders": true,
+        "headerParametersJson": "={{ JSON.stringify({ 'x-lectureloop-secret': $env.N8N_CALLBACK_SECRET }) }}",
+        "options": { "timeout": 30000 }
+      },
+      "id": "report-save-failure",
+      "name": "Report Save Failure",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 2,
+      "position": [2560, 260]
+    }
+  ],
+  "connections": {
+    "Lecture Request": { "main": [[{ "node": "Download Lecture File", "type": "main", "index": 0 }]] },
+    "Download Lecture File": { "main": [[{ "node": "Extract PDF or Transcribe Audio", "type": "main", "index": 0 }]] },
+    "Extract PDF or Transcribe Audio": { "main": [[{ "node": "Attach Lecture Metadata", "type": "main", "index": 0 }]] },
+    "Attach Lecture Metadata": { "main": [[{ "node": "Build Study-Material Prompt", "type": "main", "index": 0 }]] },
+    "Lecture Test Request": { "main": [[{ "node": "Validate Test Lecture Text", "type": "main", "index": 0 }]] },
+    "Manual Sample Trigger": { "main": [[{ "node": "Harmless Sample Lecture Text", "type": "main", "index": 0 }]] },
+    "Validate Test Lecture Text": { "main": [[{ "node": "Build Study-Material Prompt", "type": "main", "index": 0 }]] },
+    "Harmless Sample Lecture Text": { "main": [[{ "node": "Build Study-Material Prompt", "type": "main", "index": 0 }]] },
+    "Build Study-Material Prompt": { "main": [[{ "node": "Did Lecture Extraction Fail?", "type": "main", "index": 0 }]] },
+    "Did Lecture Extraction Fail?": { "main": [[{ "node": "Report Lecture Processing Failure", "type": "main", "index": 0 }], [{ "node": "Generate Notes and Quiz", "type": "main", "index": 0 }]] },
+    "OpenAI Chat Model": { "ai_languageModel": [[{ "node": "Generate Notes and Quiz", "type": "ai_languageModel", "index": 0 }]] },
+    "Validate Structured Material": { "ai_outputParser": [[{ "node": "Generate Notes and Quiz", "type": "ai_outputParser", "index": 0 }]] },
+    "Generate Notes and Quiz": { "main": [[{ "node": "Normalize and Validate Material", "type": "main", "index": 0 }]] },
+    "Normalize and Validate Material": { "main": [[{ "node": "Did Processing Fail?", "type": "main", "index": 0 }]] },
+    "Did Processing Fail?": { "main": [[{ "node": "Report Save Failure", "type": "main", "index": 0 }], [{ "node": "Is Sample Test?", "type": "main", "index": 0 }]] },
+    "Is Sample Test?": { "main": [[{ "node": "Return Sample Result Only", "type": "main", "index": 0 }], [{ "node": "Save Material in MongoDB via API", "type": "main", "index": 0 }]] },
+    "Save Material in MongoDB via API": { "main": [[{ "node": "Did Material Save Fail?", "type": "main", "index": 0 }]] },
+    "Did Material Save Fail?": { "main": [[{ "node": "Report Save Failure", "type": "main", "index": 0 }], []] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "executionTimeout": 3600 },
+  "versionId": "lectureloop-processing-v1",
+  "meta": { "templateCredsSetupCompleted": false }
+}

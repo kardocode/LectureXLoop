@@ -1,0 +1,43 @@
+{
+  "info": {
+    "name": "LectureLoop API",
+    "description": "Local API smoke and student learning-flow requests. Register or log in first; copy the returned token into the collection variable. Internal n8n routes are intentionally excluded.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000/api" },
+    { "key": "token", "value": "" },
+    { "key": "lectureId", "value": "" },
+    { "key": "reviewId", "value": "" }
+  ],
+  "item": [
+    { "name": "Auth", "item": [
+      { "name": "Register", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"name\": \"Sample Student\",\n  \"email\": \"student@example.com\",\n  \"password\": \"change-this-password\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/auth/register" } },
+      { "name": "Login", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"email\": \"student@example.com\",\n  \"password\": \"change-this-password\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/auth/login" }, "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["const body = pm.response.json();", "if (body.data?.token) pm.collectionVariables.set('token', body.data.token);"] } }] },
+      { "name": "Current User", "request": { "method": "GET", "url": "{{baseUrl}}/auth/me" } }
+    ] },
+    { "name": "Dashboard", "item": [{ "name": "Stats", "request": { "method": "GET", "url": "{{baseUrl}}/dashboard/stats" } }] },
+    { "name": "Lectures", "item": [
+      { "name": "Upload (select local file in Postman)", "request": { "method": "POST", "body": { "mode": "formdata", "formdata": [{ "key": "title", "value": "Week 1 lecture", "type": "text" }, { "key": "subject", "value": "Biology", "type": "text" }, { "key": "file", "type": "file", "src": "" }] }, "url": "{{baseUrl}}/lectures/upload", "description": "Choose a real PDF, MP3, or WAV file when prompted. Uploading returns HTTP 202 and a lecture ID." } },
+      { "name": "List", "request": { "method": "GET", "url": "{{baseUrl}}/lectures" } },
+      { "name": "Get lecture", "request": { "method": "GET", "url": "{{baseUrl}}/lectures/{{lectureId}}" } },
+      { "name": "Get study material", "request": { "method": "GET", "url": "{{baseUrl}}/lectures/{{lectureId}}/material" } },
+      { "name": "Delete lecture", "request": { "method": "DELETE", "url": "{{baseUrl}}/lectures/{{lectureId}}" } }
+    ] },
+    { "name": "Quiz", "item": [
+      { "name": "Get quiz", "request": { "method": "GET", "url": "{{baseUrl}}/lectures/{{lectureId}}/quiz" } },
+      { "name": "Submit quiz", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"answers\": [\n    { \"questionId\": \"REPLACE_WITH_QUESTION_ID\", \"selectedAnswer\": 0 }\n  ]\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/lectures/{{lectureId}}/quiz/submit", "description": "Use all question IDs returned by Get quiz and selectAnswer indexes 0 through 3." } },
+      { "name": "Attempts", "request": { "method": "GET", "url": "{{baseUrl}}/quiz/attempts" } }
+    ] },
+    { "name": "Revision", "item": [
+      { "name": "Due", "request": { "method": "GET", "url": "{{baseUrl}}/revision/due" } },
+      { "name": "Upcoming", "request": { "method": "GET", "url": "{{baseUrl}}/revision/upcoming" } },
+      { "name": "Complete review (SM-2)", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"quality\": 4\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/revision/{{reviewId}}/complete" } }
+    ] },
+    { "name": "Settings", "item": [
+      { "name": "Update profile", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"name\": \"Sample Student\",\n  \"email\": \"student@example.com\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/settings/profile" } },
+      { "name": "Save Telegram chat ID", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"telegramChatId\": \"123456789\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/settings/telegram" } }
+    ] }
+  ]
+}

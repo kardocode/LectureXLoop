@@ -1,0 +1,47 @@
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      N8N_HOST: localhost
+      N8N_PORT: 5678
+      N8N_PROTOCOL: http
+      N8N_SECURE_COOKIE: "false"
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Set N8N_ENCRYPTION_KEY in n8n/.env}
+      N8N_RUNNERS_ENABLED: "true"
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      N8N_SHARED_SECRET: ${N8N_SHARED_SECRET:?Set N8N_SHARED_SECRET in n8n/.env}
+      N8N_CALLBACK_SECRET: ${N8N_CALLBACK_SECRET:?Set N8N_CALLBACK_SECRET in n8n/.env}
+      N8N_PROCESSING_SECRET: ${N8N_PROCESSING_SECRET:?Set N8N_PROCESSING_SECRET in n8n/.env}
+      N8N_PROCESSING_URL: http://processing:8000
+      GENERIC_TIMEZONE: ${TZ:-UTC}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - n8n_data:/home/node/.n8n
+    depends_on:
+      processing:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  processing:
+    build:
+      context: ../processing-service
+    restart: unless-stopped
+    environment:
+      PROCESSING_SHARED_SECRET: ${N8N_PROCESSING_SECRET:?Set N8N_PROCESSING_SECRET in n8n/.env}
+      WHISPER_API_URL: ${WHISPER_API_URL:-}
+      WHISPER_API_KEY: ${WHISPER_API_KEY:-}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-50}
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  n8n_data:
