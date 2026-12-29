@@ -9,8 +9,6 @@ LectureLoop turns lecture slides and recordings into notes, active-recall flashc
 - `processing-service/`: FastAPI, PyMuPDF, Tesseract OCR, Whisper-compatible transcription
 - `n8n/`: Docker Compose and two importable workflows
 
-![N8N agent Nodes](client\src\assets\Screenshot 2026-11-28 204908.png)
-
 - `postman/`: API collection
 
 The code is under `lectureloop/` so the repository's hidden IDE metadata remains untouched.
@@ -72,6 +70,10 @@ npm --prefix server run test:workflow
 The workflow test command requires n8n to be running and its test webhook URL and header secret to be configured in `server/.env`.
 
 ## 3. Start n8n and the lecture processor
+
+### n8n agent workflow
+
+![LectureLoop n8n agent workflow](project-images/Screenshot%202026-12-14%20183406.png)
 
 Copy and configure the Compose environment file:
 
